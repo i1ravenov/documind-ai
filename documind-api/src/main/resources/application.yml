@@ -1,0 +1,78 @@
+# All environment-specific values come from environment variables (CLAUDE.md §4). Defaults target local dev.
+spring:
+  application:
+    name: documind-api
+  autoconfigure:
+    exclude:
+      # No in-memory default user with a generated password; authentication is JWT-only (DM-005).
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DOCUMIND_DB_URL:jdbc:postgresql://localhost:5432/documind}
+    username: ${DOCUMIND_DB_USERNAME:documind}
+    password: ${DOCUMIND_DB_PASSWORD:documind}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    # Locally the API migrates on startup; in AWS a one-off migration task runs with owner credentials.
+    enabled: ${DOCUMIND_FLYWAY_ENABLED:true}
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+  ai:
+    model:
+      chat: bedrock-converse
+      # Required: Titan and Cohere embedding auto-configs both activate when this is unset.
+      embedding: bedrock-titan
+    bedrock:
+      aws:
+        region: ${AWS_REGION:eu-north-1}
+        timeout: 60s
+      converse:
+        chat:
+          options:
+            # EU geo inference profile (ADR-0003). Never use global.* profiles.
+            model: ${DOCUMIND_AI_CHAT_MODEL:eu.anthropic.claude-haiku-5-5}
+            max-tokens: 2048
+            temperature: 0.0
+      titan:
+        embedding:
+          model: ${DOCUMIND_AI_EMBEDDING_MODEL:amazon.titan-embed-text-v2:0}
+          # Spring AI defaults to "image"; we embed text.
+          input-type: text
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:eu-north-1}
+
+documind:
+  aws:
+    documents-bucket: ${DOCUMIND_DOCUMENTS_BUCKET:documind-documents-local}
+    ingestion-queue: ${DOCUMIND_INGESTION_QUEUE:documind-ingestion}
+
+springdoc:
+  api-docs:
+    enabled: ${DOCUMIND_API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${DOCUMIND_API_DOCS_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  structured:
+    format:
+      console: ${DOCUMIND_LOG_FORMAT:ecs}

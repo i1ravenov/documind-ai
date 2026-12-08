@@ -6,7 +6,7 @@ Estimate in ideal engineering days (d). `→` = depends on.
 
 ## M1 — Foundation
 
-### DM-001 · Project skeleton & dependency compatibility spike — P0 · 1d
+### DM-001 · Project skeleton & dependency compatibility spike — P0 · 1d · ✅ Done 2026-12-08 (results: tech-stack-compatibility.md §0)
 Multi-module Maven (`documind-common`, `-core`, `-api`, `-worker`, `-eval`), Maven Wrapper, Java 25 toolchain, Boot 4.1.x parent, Spring AI 2.0.x BOM, Spring Cloud AWS 4.x BOM, Spotless/formatter, `.editorconfig`.
 - AC: `./mvnw verify` passes on JDK 25; both apps start with `/actuator/health` UP.
 - AC: Every planned dependency (Tika, Resilience4j, Bucket4j, Flyway PG, Testcontainers 2, springdoc) resolved and exercised by a smoke test; incompatibilities recorded in `tech-stack-compatibility.md`.

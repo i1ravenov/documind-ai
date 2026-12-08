@@ -105,7 +105,7 @@ Scope: DM-040…DM-048.
 
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | Library incompatibility with Boot 4 / Jackson 3 / Java 25 (Resilience4j starter, Bucket4j, Tika deps) | Medium | Medium | DM-001 spike validates the full dependency set first; fallbacks documented (Spring Framework 7 resilience annotations, manual beans) |
+| R1 | Library incompatibility with Boot 4 / Jackson 3 / Java 25 (Resilience4j starter, Bucket4j, Tika deps) | ~~Medium~~ Low | Medium | **Resolved by DM-001 (2026-12-08):** full set works on Boot 4.1.3 / Java 25; only residual is Jackson 2 via springdoc's swagger-core, contained by ADR-0013 guardrails |
 | R2 | Claude Haiku/Sonnet 5.5 only via EU geo profiles; IDs/pricing not yet confirmed; quotas in eu-north-1 may be low | Medium | High | Model IDs in config; verify via `GetInferenceProfile`; Nova Lite in-region fallback; request quota increases early |
 | R3 | No reranker in eu-north-1 | High (certain) | Low | LLM rerank or EU cross-region Rerank; measured in eval |
 | R4 | HNSW + RLS/ACL filtering degrading recall or latency | Medium | Medium | pgvector 0.8 iterative scans; filter tests; fallback to exact search for small tenants |

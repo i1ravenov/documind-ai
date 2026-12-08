@@ -1,0 +1,15 @@
+spring:
+  ai:
+    bedrock:
+      aws:
+        access-key: test
+        secret-key: test
+  cloud:
+    aws:
+      credentials:
+        access-key: test
+        secret-key: test
+logging:
+  structured:
+    format:
+      console: ""

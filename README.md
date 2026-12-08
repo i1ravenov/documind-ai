@@ -4,7 +4,26 @@ Multi-tenant, AI-powered document intelligence platform: upload PDF/DOCX/TXT, in
 and ask questions answered with **verifiable citations**; compare contracts, extract obligations,
 generate reports, and track AI usage and cost per tenant.
 
-> **Status: Planning (Phase A/B complete, awaiting approval). No application code yet.**
+> **Status: Milestone M1 in progress.** DM-001 (project skeleton + dependency compatibility) done.
+
+## Build
+
+Prerequisites: JDK 25, Docker (for Testcontainers).
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 25)   # macOS; any JDK 25 works
+./mvnw verify                                      # unit + integration tests, formatting check
+./mvnw spotless:apply                              # format code (google-java-format)
+```
+
+**Colima** works out of the box with Maven: the `colima` profile activates automatically when
+`~/.colima/default/docker.sock` exists and passes `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`
+to test JVMs (Testcontainers' Ryuk container needs the VM-side socket path). An exported value takes precedence.
+When running tests directly from the IDE (not via Maven), add that environment variable to the JUnit run
+configuration template.
+
+Running the apps locally needs PostgreSQL + pgvector (Docker Compose arrives in DM-002). All settings are
+environment variables with local defaults — see `documind-api/src/main/resources/application.yml`.
 
 ## Stack (proposed)
 

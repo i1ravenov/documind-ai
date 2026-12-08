@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: documind-worker
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DOCUMIND_DB_URL:jdbc:postgresql://localhost:5432/documind}
+    username: ${DOCUMIND_DB_USERNAME:documind}
+    password: ${DOCUMIND_DB_PASSWORD:documind}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    # Only the API (or the migration task) migrates the schema.
+    enabled: false
+  ai:
+    model:
+      embedding: bedrock-titan
+    bedrock:
+      aws:
+        region: ${AWS_REGION:eu-north-1}
+        timeout: 60s
+      titan:
+        embedding:
+          model: ${DOCUMIND_AI_EMBEDDING_MODEL:amazon.titan-embed-text-v2:0}
+          input-type: text
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:eu-north-1}
+
+server:
+  port: ${DOCUMIND_WORKER_PORT:8081}
+
+documind:
+  aws:
+    documents-bucket: ${DOCUMIND_DOCUMENTS_BUCKET:documind-documents-local}
+    ingestion-queue: ${DOCUMIND_INGESTION_QUEUE:documind-ingestion}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+
+logging:
+  structured:
+    format:
+      console: ${DOCUMIND_LOG_FORMAT:ecs}

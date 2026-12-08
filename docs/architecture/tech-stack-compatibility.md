@@ -2,10 +2,42 @@
 
 Status: **Proposed** · Verified: 2026-12-08 · Owner: Architecture
 
-This document records the version baseline and the evidence behind it. Re-verify every
-version at bootstrap time (DM-001) and pin the exact patch versions in the Maven BOMs.
+This document records the version baseline and the evidence behind it.
 
-## 1. Version baseline
+## 0. DM-001 results (2026-12-08) — pinned and verified by tests
+
+`./mvnw verify` on Temurin 25.0.3: 14 tests green (Flyway + pgvector, API and worker context
+startup, Bedrock beans, Spring Cloud AWS beans, springdoc, Resilience4j retry via AOP, Bucket4j,
+Tika PDF/DOCX/TXT extraction).
+
+| Component | Pinned / resolved | How it was chosen |
+|---|---|---|
+| Spring Boot | **4.1.3** (2026-11-19) | Latest 4.1 patch. **Boot 4.2.0 GA'd 2026-11-19** — not adopted yet (ADR-0002: evaluate first). |
+| Spring AI | **2.0.3** (2026-11-20) | Its own build uses Boot 4.1.3. **Spring AI 2.1.0 GA'd 2026-11-20 on Boot 4.2.0** — candidate upgrade together with Boot 4.2. |
+| Spring Framework / Security | 7.0.11 / 7.1.3 | Managed by Boot |
+| Hibernate ORM | 7.4.15.Final | Managed |
+| Flyway | **12.4.0** (+ `flyway-database-postgresql`) | Managed (docs previously said 11.x) |
+| Jackson | 3.1.8 (`tools.jackson`) + 2.21.8 transitive | Jackson 2 only via springdoc → swagger-core (API module); no Jackson 3 build of swagger-core exists (2.2.56 still on Jackson 2.22). Our code is Jackson 3 only, enforced by enforcer + ArchUnit (ADR-0013). |
+| Spring Cloud AWS | 4.2.2 (AWS SDK 2.57.0) | Context starts with Boot 4.1.3; SqsTemplate/S3Client beans created |
+| springdoc-openapi | **3.1.1** | 3.1.x builds on Boot 4.1; 3.2.x builds on Boot 4.2 |
+| Resilience4j | **2.4.0 `resilience4j-spring-boot4`** | Boot 4 starter now exists (risk R1 closed). Not in `resilience4j-bom` → version managed explicitly. |
+| Bucket4j | 8.23.0 (`bucket4j_jdk17-core`) | |
+| Apache Tika | **3.4.0**, modules `pdf`, `microsoft`, `text` only | Tika 4.x exists (4.2.0); major upgrade, evaluate separately. Standard package avoided to keep the worker jar smaller. PDFBox 3.0.8, POI 5.5.1. |
+| PostgreSQL JDBC | 42.7.14 | |
+| Testcontainers | 2.0.5 (`testcontainers-postgresql`, `org.testcontainers.postgresql.PostgreSQLContainer`) | |
+| pgvector image | `pgvector/pgvector:pg17` → PostgreSQL 17.12, **pgvector 1.0.0** | Test asserts ≥ 0.8 and runs an HNSW + iterative-scan query. Verify the RDS-offered version in DM-040. |
+| google-java-format | 1.35.0 via Spotless 3.12.0 | **1.37.0 fails under Spotless** (missing commonmark at runtime). |
+
+Findings that changed configuration:
+1. **Two embedding auto-configs activate by default** (Titan and Cohere both `matchIfMissing=true`) → `spring.ai.model.embedding=bedrock-titan` is mandatory; a test asserts exactly one `EmbeddingModel`.
+2. **Titan `input-type` defaults to `image`** in Spring AI 2.0.3 → set `spring.ai.bedrock.titan.embedding.input-type=text`.
+3. Titan V2 dimensions/normalization are not exposed as properties; Titan V2 defaults (1024, normalized) match the schema.
+4. Enforcer `dependencyConvergence` found 3 conflicts (antlr4-runtime, commons-io, swagger-annotations) → pinned to the highest version in the parent POM.
+5. Boot 4 module/package moves used in tests: `spring-boot-starter-webmvc`, `-aspectj` (no `-aop`), `-webmvc-test`, `org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc`; AOP auto-config is still `org.springframework.boot.autoconfigure.aop.AopAutoConfiguration`.
+6. **Colima users**: Testcontainers' Ryuk needs `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock` (see README).
+7. Jar sizes: API ≈ 98 MB, worker ≈ 137 MB (Tika). Revisit with layered images in DM-042.
+
+## 1. Version baseline (planning, superseded in detail by §0)
 
 | Component | Proposed version | Status | Evidence / notes |
 |---|---|---|---|
