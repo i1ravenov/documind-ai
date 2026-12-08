@@ -1,0 +1,665 @@
+openapi: 3.1.0
+info:
+  title: DocuMind AI API
+  version: 0.1.0-draft
+  description: |
+    Multi-tenant document intelligence API. **Draft for review** — implementation will generate the
+    live spec with springdoc and this file is the design contract.
+
+    Conventions:
+    - All tenant-scoped resources live under `/api/v1/tenants/{tenantId}`. Membership is validated on every request.
+    - Errors use RFC 9457 `application/problem+json` with an `errorCode`.
+    - IDs are UUIDv7. Timestamps are RFC 3339 UTC.
+    - Pagination: cursor-based (`?cursor=&limit=`, max 100) returning `nextCursor`.
+    - Authentication: `Authorization: Bearer <access JWT>`.
+servers:
+  - url: http://localhost:8080
+  - url: https://{demoDomain}
+    variables:
+      demoDomain: { default: demo.documind.example }
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Tenants
+  - name: Members
+  - name: Documents
+  - name: Chat
+  - name: Tools
+  - name: Usage
+  - name: Audit
+
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/UserResponse' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Authenticate and obtain tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Tokens issued. The refresh token is also set as an HttpOnly, Secure, SameSite=Strict cookie scoped to /api/v1/auth.
+          content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotate refresh token (cookie) and issue a new access token
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current refresh token family
+      responses:
+        '204': { description: Logged out }
+
+  /api/v1/me:
+    get:
+      tags: [Auth]
+      summary: Current user with tenant memberships
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MeResponse' } } } }
+
+  /api/v1/tenants:
+    post:
+      tags: [Tenants]
+      summary: Create a tenant (caller becomes OWNER)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateTenantRequest' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/TenantResponse' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/tenants/{tenantId}:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    get:
+      tags: [Tenants]
+      summary: Get tenant
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TenantResponse' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Tenants]
+      summary: Update tenant name (OWNER)
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { name: { type: string, maxLength: 120 } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TenantResponse' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/tenants/{tenantId}/members:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    get:
+      tags: [Members]
+      summary: List members
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/MemberResponse' } } } } }
+
+  /api/v1/tenants/{tenantId}/members/{userId}:
+    parameters:
+      - { $ref: '#/components/parameters/TenantId' }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Members]
+      summary: Change role (OWNER; ADMIN may manage MEMBERs only)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [role], properties: { role: { $ref: '#/components/schemas/Role' } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResponse' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Would leave tenant without an OWNER, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    delete:
+      tags: [Members]
+      summary: Remove member
+      responses:
+        '204': { description: Removed }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/v1/tenants/{tenantId}/invitations:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    post:
+      tags: [Members]
+      summary: Invite a user by email (OWNER, ADMIN)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/InvitationRequest' } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationResponse' } } } }
+    get:
+      tags: [Members]
+      summary: List pending invitations
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/InvitationResponse' } } } } }
+
+  /api/v1/invitations/{token}/accept:
+    post:
+      tags: [Members]
+      summary: Accept an invitation (authenticated user whose email matches)
+      parameters: [ { name: token, in: path, required: true, schema: { type: string } } ]
+      responses:
+        '200': { description: Joined, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResponse' } } } }
+        '410': { description: Expired or revoked }
+
+  /api/v1/tenants/{tenantId}/documents:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    post:
+      tags: [Documents]
+      summary: Upload a document (PDF, DOCX, TXT; ≤ 20 MB)
+      parameters:
+        - { name: Idempotency-Key, in: header, required: false, schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                title: { type: string, maxLength: 200 }
+                visibility: { $ref: '#/components/schemas/Visibility' }
+                tags: { type: array, items: { type: string, maxLength: 40 }, maxItems: 20 }
+      responses:
+        '202': { description: Accepted for processing, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '409': { description: "Duplicate content (same SHA-256) unless `?allowDuplicate=true`" }
+        '413': { description: Payload too large }
+        '415': { description: Unsupported media type }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [Documents]
+      summary: List documents visible to the caller
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/DocumentStatus' } }
+        - { name: tag, in: query, schema: { type: string } }
+        - { name: q, in: query, description: Title search, schema: { type: string } }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentPage' } } } }
+
+  /api/v1/tenants/{tenantId}/documents/{documentId}:
+    parameters: [ { $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/DocumentId' } ]
+    get:
+      tags: [Documents]
+      summary: Get document metadata and processing status
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Documents]
+      summary: Update title, tags, visibility
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 200 }
+                tags: { type: array, items: { type: string } }
+                visibility: { $ref: '#/components/schemas/Visibility' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+    delete:
+      tags: [Documents]
+      summary: Delete document (immediately hidden; purge is asynchronous)
+      responses:
+        '202': { description: Deletion accepted }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/tenants/{tenantId}/documents/{documentId}/reprocess:
+    parameters: [ { $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/DocumentId' } ]
+    post:
+      tags: [Documents]
+      summary: Re-run ingestion as a new version
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentResponse' } } } }
+        '409': { description: Already processing }
+
+  /api/v1/tenants/{tenantId}/documents/{documentId}/download:
+    parameters: [ { $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/DocumentId' } ]
+    get:
+      tags: [Documents]
+      summary: Get a short-lived (5 min) presigned download URL
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { url: { type: string, format: uri }, expiresAt: { type: string, format: date-time } } } } } }
+
+  /api/v1/tenants/{tenantId}/documents/{documentId}/grants:
+    parameters: [ { $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/DocumentId' } ]
+    get:
+      tags: [Documents]
+      summary: List explicit grants (RESTRICTED documents)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Grant' } } } } }
+    put:
+      tags: [Documents]
+      summary: Replace grants (grantees must be tenant members)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Grant' }, maxItems: 200 } } }
+      responses:
+        '200': { description: OK }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /api/v1/tenants/{tenantId}/search:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    post:
+      tags: [Chat]
+      summary: Semantic + keyword search (no LLM generation)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SearchRequest' } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SearchResponse' } } } }
+
+  /api/v1/tenants/{tenantId}/chat/sessions:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    post:
+      tags: [Chat]
+      summary: Create chat session
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { title: { type: string, maxLength: 120 } } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/ChatSession' } } } }
+    get:
+      tags: [Chat]
+      summary: List my sessions
+      parameters: [ { $ref: '#/components/parameters/Cursor' }, { $ref: '#/components/parameters/Limit' } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/ChatSession' } }, nextCursor: { type: [string, 'null'] } } } } } }
+
+  /api/v1/tenants/{tenantId}/chat/sessions/{sessionId}/messages:
+    parameters:
+      - { $ref: '#/components/parameters/TenantId' }
+      - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Chat]
+      summary: Message history
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } } } } }
+    post:
+      tags: [Chat]
+      summary: "Ask a question. Streams SSE when `Accept: text/event-stream`, otherwise returns the full answer."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AskRequest' } } }
+      responses:
+        '200':
+          description: Answer
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/ChatMessage' } }
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  Events: `meta`, `delta` {text}, `tool` {name,status}, `citations` [Citation], `done` {grounded, usage, latencyMs}, `error` {errorCode, message}.
+        '402': { description: Tenant AI budget exhausted, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '503': { description: AI provider unavailable (circuit open) }
+
+  /api/v1/tenants/{tenantId}/tools/compare:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    post:
+      tags: [Tools]
+      summary: Compare two documents (structured result with citations)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documentAId, documentBId]
+              properties:
+                documentAId: { type: string, format: uuid }
+                documentBId: { type: string, format: uuid }
+                aspects: { type: array, items: { type: string, maxLength: 80 }, maxItems: 10, example: [termination, liability, payment terms] }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ComparisonResult' } } } }
+
+  /api/v1/tenants/{tenantId}/documents/{documentId}/obligations:
+    parameters: [ { $ref: '#/components/parameters/TenantId' }, { $ref: '#/components/parameters/DocumentId' } ]
+    post:
+      tags: [Tools]
+      summary: Run obligation extraction (async-capable; returns cached result for the indexed version)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Obligation' } } } } }
+    get:
+      tags: [Tools]
+      summary: Get extracted obligations
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Obligation' } } } } }
+
+  /api/v1/tenants/{tenantId}/reports:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    post:
+      tags: [Tools]
+      summary: Generate a report
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, documentIds]
+              properties:
+                type: { type: string, enum: [CONTRACT_SUMMARY, OBLIGATION_CALENDAR, RISK_OVERVIEW] }
+                documentIds: { type: array, items: { type: string, format: uuid }, minItems: 1, maxItems: 10 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Report' } } } }
+
+  /api/v1/tenants/{tenantId}/usage:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    get:
+      tags: [Usage]
+      summary: Usage & estimated cost aggregates (MEMBER sees own usage only)
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+        - { name: groupBy, in: query, schema: { type: string, enum: [day, model, feature, user], default: day } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/UsageReport' } } } }
+
+  /api/v1/tenants/{tenantId}/audit-events:
+    parameters: [ { $ref: '#/components/parameters/TenantId' } ]
+    get:
+      tags: [Audit]
+      summary: Audit log (OWNER, ADMIN)
+      parameters:
+        - { name: action, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }, nextCursor: { type: [string, 'null'] } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    TenantId: { name: tenantId, in: path, required: true, schema: { type: string, format: uuid } }
+    DocumentId: { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+
+  responses:
+    Unauthorized: { description: Unauthorized, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    Forbidden: { description: Forbidden, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    NotFound:
+      description: Not found — also returned for resources in other tenants or not visible to the caller (no existence oracle)
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Conflict: { description: Conflict, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    ValidationError: { description: Validation failed, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    TooManyRequests:
+      description: Rate limited
+      headers: { Retry-After: { schema: { type: integer } } }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+
+  schemas:
+    Problem:
+      type: object
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        errorCode: { type: string, example: DOCUMENT_TOO_LARGE }
+        traceId: { type: string }
+        errors: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
+    Role: { type: string, enum: [OWNER, ADMIN, MEMBER] }
+    Visibility: { type: string, enum: [TENANT, RESTRICTED] }
+    DocumentStatus: { type: string, enum: [UPLOADED, QUEUED, PROCESSING, INDEXED, FAILED, DELETING, DELETED] }
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 12, maxLength: 128, writeOnly: true }
+        displayName: { type: string, maxLength: 80 }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, writeOnly: true }
+    TokenResponse:
+      type: object
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, const: Bearer }
+        expiresIn: { type: integer, example: 900 }
+    UserResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        displayName: { type: string }
+    MeResponse:
+      allOf:
+        - $ref: '#/components/schemas/UserResponse'
+        - type: object
+          properties:
+            memberships:
+              type: array
+              items: { type: object, properties: { tenantId: { type: string, format: uuid }, tenantName: { type: string }, role: { $ref: '#/components/schemas/Role' } } }
+    CreateTenantRequest:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, maxLength: 120 }
+        slug: { type: string, pattern: '^[a-z0-9-]{3,48}$' }
+    TenantResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        myRole: { $ref: '#/components/schemas/Role' }
+        createdAt: { type: string, format: date-time }
+    MemberResponse:
+      type: object
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string }
+        displayName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        joinedAt: { type: string, format: date-time }
+    InvitationRequest:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, format: email }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+    InvitationResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        role: { type: string }
+        status: { type: string }
+        expiresAt: { type: string, format: date-time }
+    DocumentResponse:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        originalName: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        visibility: { $ref: '#/components/schemas/Visibility' }
+        status: { $ref: '#/components/schemas/DocumentStatus' }
+        failure: { type: [object, 'null'], properties: { code: { type: string }, message: { type: string } } }
+        contentVersion: { type: integer }
+        indexedVersion: { type: [integer, 'null'] }
+        pageCount: { type: [integer, 'null'] }
+        chunkCount: { type: [integer, 'null'] }
+        tags: { type: array, items: { type: string } }
+        ownerId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    DocumentPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DocumentResponse' } }
+        nextCursor: { type: [string, 'null'] }
+    Grant:
+      type: object
+      required: [userId, permission]
+      properties:
+        userId: { type: string, format: uuid }
+        permission: { type: string, enum: [READ, MANAGE] }
+    SearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, maxLength: 1000 }
+        topK: { type: integer, minimum: 1, maximum: 20, default: 8 }
+        documentIds: { type: array, items: { type: string, format: uuid }, maxItems: 50 }
+        tags: { type: array, items: { type: string } }
+        mode: { type: string, enum: [HYBRID, VECTOR, KEYWORD], default: HYBRID }
+    SearchResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              chunkId: { type: string, format: uuid }
+              documentId: { type: string, format: uuid }
+              documentTitle: { type: string }
+              pageStart: { type: integer }
+              pageEnd: { type: integer }
+              snippet: { type: string }
+              score: { type: number }
+    ChatSession:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AskRequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, maxLength: 4000 }
+        documentIds: { type: array, items: { type: string, format: uuid }, maxItems: 50, description: Optional scope }
+        tags: { type: array, items: { type: string } }
+        enableTools: { type: boolean, default: false }
+    Citation:
+      type: object
+      properties:
+        marker: { type: string, example: S2 }
+        documentId: { type: string, format: uuid }
+        documentTitle: { type: string }
+        chunkId: { type: string, format: uuid }
+        pageStart: { type: integer }
+        pageEnd: { type: integer }
+        excerpt: { type: string, maxLength: 600 }
+        support: { type: string, enum: [STRONG, WEAK] }
+    ChatMessage:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [USER, ASSISTANT] }
+        content: { type: string }
+        grounded: { type: [boolean, 'null'] }
+        citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
+        createdAt: { type: string, format: date-time }
+    ComparisonResult:
+      type: object
+      properties:
+        documentA: { type: string, format: uuid }
+        documentB: { type: string, format: uuid }
+        aspects:
+          type: array
+          items:
+            type: object
+            properties:
+              aspect: { type: string }
+              documentA: { type: string }
+              documentB: { type: string }
+              difference: { type: string, enum: [SAME, DIFFERENT, ONLY_IN_A, ONLY_IN_B, NOT_FOUND] }
+              assessment: { type: string }
+              citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
+    Obligation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        party: { type: string }
+        obligation: { type: string }
+        dueDate: { type: [string, 'null'], format: date }
+        condition: { type: [string, 'null'] }
+        category: { type: string, enum: [PAYMENT, DELIVERY, CONFIDENTIALITY, REPORTING, TERMINATION, COMPLIANCE, OTHER] }
+        confidence: { type: number }
+        citation: { $ref: '#/components/schemas/Citation' }
+    Report:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        contentMarkdown: { type: string }
+        citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
+        createdAt: { type: string, format: date-time }
+    UsageReport:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        currency: { type: string, const: USD }
+        totalEstimatedCost: { type: number }
+        budget: { type: object, properties: { monthlyUsd: { type: number }, usedRatio: { type: number } } }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              key: { type: string }
+              requests: { type: integer }
+              inputTokens: { type: integer }
+              outputTokens: { type: integer }
+              estimatedCost: { type: number }
+              p95LatencyMs: { type: integer }
+              errorRate: { type: number }
+        pricingNote: { type: string, example: "Estimates based on configured prices retrieved 2026-12-08; see docs/cost." }
+    AuditEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: [string, 'null'], format: uuid }
+        action: { type: string }
+        targetType: { type: [string, 'null'] }
+        targetId: { type: [string, 'null'], format: uuid }
+        details: { type: object }
+        createdAt: { type: string, format: date-time }
