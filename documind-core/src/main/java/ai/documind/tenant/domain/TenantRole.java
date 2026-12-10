@@ -17,6 +17,10 @@ public enum TenantRole {
     return this == OWNER;
   }
 
+  public boolean canViewAuditLog() {
+    return this == OWNER || this == ADMIN;
+  }
+
   /** Viewing invitations and inviting at all. */
   public boolean canManageMembers() {
     return this == OWNER || this == ADMIN;

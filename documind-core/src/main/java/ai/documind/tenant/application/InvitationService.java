@@ -2,6 +2,8 @@ package ai.documind.tenant.application;
 
 import ai.documind.auth.application.UserDirectory;
 import ai.documind.auth.infrastructure.OpaqueTokens;
+import ai.documind.common.audit.AuditActions;
+import ai.documind.common.audit.AuditEvent;
 import ai.documind.common.error.DocumindException;
 import ai.documind.common.error.ErrorCode;
 import ai.documind.common.error.NotFoundException;
@@ -21,7 +23,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +46,7 @@ public class InvitationService {
   private final UserDirectory users;
   private final UuidV7Generator ids;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
 
   InvitationService(
       InvitationRepository invitations,
@@ -50,7 +55,9 @@ public class InvitationService {
       TenantSessions sessions,
       UserDirectory users,
       UuidV7Generator ids,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher events) {
+    this.events = events;
     this.invitations = invitations;
     this.memberships = memberships;
     this.access = access;
@@ -97,6 +104,14 @@ public class InvitationService {
             now,
             now.plus(VALIDITY));
     invitations.save(invitation);
+    events.publishEvent(
+        AuditEvent.inTenant(
+            AuditActions.INVITATION_CREATED,
+            tenantId,
+            actor.userId(),
+            "INVITATION",
+            invitation.id(),
+            Map.of("email", email, "role", role.name())));
     return new CreatedInvitation(
         invitation.id(),
         invitation.email(),
@@ -152,6 +167,14 @@ public class InvitationService {
             () ->
                 memberships.save(
                     Membership.join(tenantId, userId, invitation.role(), clock.instant())));
+    events.publishEvent(
+        AuditEvent.inTenant(
+            AuditActions.INVITATION_ACCEPTED,
+            tenantId,
+            userId,
+            "INVITATION",
+            invitation.id(),
+            Map.of("role", membership.role().name())));
     return view(membership, user);
   }
 

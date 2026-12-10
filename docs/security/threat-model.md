@@ -50,8 +50,8 @@ flowchart LR
 | S3 | Refresh token theft/reuse | 1 | Opaque, hashed at rest, HttpOnly+Secure+SameSite=Strict cookie scoped to `/api/v1/auth`, rotation with reuse detection (revoke family) | Reuse-detection test |
 | T1 | Tampering with tenantId/documentId in requests | 4 | Membership check, ACL checks, RLS, composite FKs | Cross-tenant suite (every endpoint × foreign IDs) |
 | T2 | Malicious file (zip bomb, XXE, polyglot, macro) | 1→2 | Size limit at ALB/servlet (20 MB), magic-byte detection, allow-list MIME, Tika limits (chars/pages/time), Tika XML parsers hardened (no external entities), worker runs non-root, read-only FS except /tmp, no file execution | Malicious fixture tests |
-| T3 | Audit log tampering | 2 | INSERT-only grants, RLS, (P2) hash chain per tenant | Grant test |
-| R1 | Repudiation of destructive actions | 2 | Audit events with actor, IP, UA, traceId for deletes, role changes, permission changes, tool calls | Audit assertion tests |
+| T3 | Audit log tampering | 2 | INSERT-only grants, RLS, (P2) hash chain per tenant | Grant test (`TenantIsolationIT`) ✅ |
+| R1 | Repudiation of destructive actions | 2 | Audit events with actor, IP, UA, traceId for deletes, role changes, permission changes, tool calls; written in the same transaction as the change | Audit assertion tests (`AuditApiIT`) ✅ for auth + membership |
 | I1 | **Cross-tenant data leak via retrieval** | 4 | Tenant + ACL filters inside the SQL of both search legs; RLS as backstop; context built only from rows returned under the caller's context | Seed 2 tenants with near-identical docs; assert zero foreign chunks in 100 queries |
 | I2 | Leak via restricted documents within a tenant | 4 | Visibility + grants enforced in retrieval SQL and in tool argument validation | ACL tests |
 | I3 | Leak through error messages / logs | 1, 2 | ProblemDetail without internals; no document text/prompt in INFO logs; `failure_detail` internal only | Log scrubbing test |

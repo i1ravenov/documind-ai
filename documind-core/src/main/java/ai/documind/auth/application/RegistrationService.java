@@ -5,6 +5,8 @@ import ai.documind.auth.application.AuthViews.UserView;
 import ai.documind.auth.domain.PasswordPolicy;
 import ai.documind.auth.domain.UserAccount;
 import ai.documind.auth.infrastructure.UserAccountRepository;
+import ai.documind.common.audit.AuditActions;
+import ai.documind.common.audit.AuditEvent;
 import ai.documind.common.error.DocumindException;
 import ai.documind.common.error.ErrorCode;
 import ai.documind.common.error.FieldViolation;
@@ -12,6 +14,8 @@ import ai.documind.common.error.ValidationException;
 import ai.documind.common.id.UuidV7Generator;
 import java.time.Clock;
 import java.util.Locale;
+import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,13 +28,16 @@ public class RegistrationService {
   private final PasswordPolicy passwordPolicy;
   private final UuidV7Generator ids;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
 
   RegistrationService(
       UserAccountRepository users,
       PasswordEncoder passwordEncoder,
       AuthProperties properties,
       UuidV7Generator ids,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher events) {
+    this.events = events;
     this.users = users;
     this.passwordEncoder = passwordEncoder;
     this.passwordPolicy = new PasswordPolicy(properties.password().minLength());
@@ -64,6 +71,8 @@ public class RegistrationService {
     // Flush now so a concurrent duplicate fails here (409 via DuplicateKeyException), not at
     // commit.
     users.saveAndFlush(user);
+    events.publishEvent(
+        AuditEvent.global(AuditActions.USER_REGISTERED, user.id(), "USER", user.id(), Map.of()));
     return new UserView(user.id(), user.email(), user.displayName());
   }
 

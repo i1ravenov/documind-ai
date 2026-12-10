@@ -23,7 +23,13 @@ import org.springframework.context.annotation.FilterType;
       @ComponentScan.Filter(
           type = FilterType.CUSTOM,
           classes = AutoConfigurationExcludeFilter.class),
-      @ComponentScan.Filter(type = FilterType.REGEX, pattern = "ai\\.documind\\.(auth|tenant)\\..*")
+      @ComponentScan.Filter(
+          type = FilterType.REGEX,
+          pattern = {
+            "ai\\.documind\\.(auth|tenant)\\..*",
+            // Reads need the tenant module; writing audit events stays available to the worker.
+            "ai\\.documind\\.audit\\.application\\.AuditQueryService"
+          })
     })
 @ConfigurationPropertiesScan
 public class DocumindWorkerApplication {

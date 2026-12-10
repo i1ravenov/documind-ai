@@ -41,8 +41,9 @@ ES256 signing key from config/Secrets Manager, 15-min access tokens, refresh coo
 - AC: Non-member ⇒ 404; removed member loses access within one request after eviction; tenantId in body ignored.
 - Result: `TenantAccessFilter` (api, inside Spring Security after authentication) + `MembershipLookup` (Caffeine, 30 s, max 10k, positive answers only, evicted after commit on role change/removal). Services keep a database membership check (`TenantAccess`) and refuse a tenant different from the one bound from the path. `TenantAccessFilterIT` (6 tests; eviction tests verified to fail without eviction). Multi-instance staleness ≤ 30 s is covered by the services' own check.
 
-### DM-008 · Audit module — P0 · 0.5d · → DM-003
+### DM-008 · Audit module — P0 · 0.5d · → DM-003 · ✅ Done 2026-12-10
 - AC: Auth + membership events recorded with actor/IP/traceId; `documind_app` cannot UPDATE/DELETE audit rows (test).
+- Result: modules publish `AuditEvent` (common) as Spring events; `AuditLog` writes them synchronously in the publisher's transaction (outside a transaction ⇒ error), adding IP/user agent (`RequestOrigin` scoped value) and trace ID. 13 actions (`AuditActions`). Read API `GET /tenants/{t}/audit-events` (OWNER/ADMIN, keyset paging by UUIDv7, action filter; IP/UA not exposed), V4 index. `AuditApiIT` (8 tests incl. rollback-with-transaction); append-only grant test stays in `TenantIsolationIT`. Not yet: P2 hash chain, retention job, reading global (sign-in) events — no admin role exists for that.
 
 ### DM-009 · CI pipeline (GitHub Actions) — P0 · 0.5d · → DM-001
 Build, unit + integration tests (Testcontainers), dependency caching, test reports, CodeQL (free for public repos).

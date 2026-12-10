@@ -2,6 +2,8 @@ package ai.documind.tenant.application;
 
 import ai.documind.auth.application.UserDirectory;
 import ai.documind.auth.application.UserDirectory.UserSummary;
+import ai.documind.common.audit.AuditActions;
+import ai.documind.common.audit.AuditEvent;
 import ai.documind.common.error.DocumindException;
 import ai.documind.common.error.ErrorCode;
 import ai.documind.common.error.NotFoundException;
@@ -10,7 +12,9 @@ import ai.documind.tenant.domain.Membership;
 import ai.documind.tenant.domain.TenantRole;
 import ai.documind.tenant.infrastructure.MembershipRepository;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,12 +30,15 @@ public class MemberService {
   private final TenantAccess access;
   private final UserDirectory users;
   private final MembershipLookup lookup;
+  private final ApplicationEventPublisher events;
 
   MemberService(
       MembershipRepository memberships,
       TenantAccess access,
       UserDirectory users,
-      MembershipLookup lookup) {
+      MembershipLookup lookup,
+      ApplicationEventPublisher events) {
+    this.events = events;
     this.memberships = memberships;
     this.access = access;
     this.users = users;
@@ -56,7 +63,16 @@ public class MemberService {
     if (target.role() == TenantRole.OWNER && newRole != TenantRole.OWNER) {
       ensureAnotherOwner(tenantId);
     }
+    TenantRole previous = target.role();
     target.changeRole(newRole);
+    events.publishEvent(
+        AuditEvent.inTenant(
+            AuditActions.MEMBER_ROLE_CHANGED,
+            tenantId,
+            actor.userId(),
+            "USER",
+            userId,
+            Map.of("from", previous.name(), "to", newRole.name())));
     lookup.evictAfterCommit(tenantId, userId);
     return view(target, users.findById(userId).orElse(null));
   }
@@ -74,6 +90,14 @@ public class MemberService {
       ensureAnotherOwner(tenantId);
     }
     memberships.delete(target);
+    events.publishEvent(
+        AuditEvent.inTenant(
+            leaving ? AuditActions.MEMBER_LEFT : AuditActions.MEMBER_REMOVED,
+            tenantId,
+            actor.userId(),
+            "USER",
+            userId,
+            Map.of("role", target.role().name())));
     lookup.evictAfterCommit(tenantId, userId);
   }
 

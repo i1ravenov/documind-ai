@@ -387,10 +387,11 @@ CREATE POLICY audit_write ON audit_event FOR INSERT WITH CHECK (tenant_id IS NUL
 | V1 | extensions (`vector`, `citext`) | M1 | ✅ DM-001 |
 | V2 | roles, grants, RLS helper functions, users, refresh tokens | M1 | ✅ DM-003 |
 | V3 | tenant, membership, invitation, audit, RLS for these | M1 | ✅ DM-003 |
-| V4 | document, grant, ingestion_job, outbox, chunk + indexes, RLS, `documind_system` policies | M2 | |
-| V5 | chat session/message | M3 | |
-| V6 | billing (pricing seeded via repeatable migration `R__model_pricing.sql`), quotas | M3 | |
-| V7 | agent tables | M4 | |
+| V4 | audit keyset index `(tenant_id, id DESC)` | M1 | ✅ DM-008 |
+| V5 | document, grant, ingestion_job, outbox, chunk + indexes, RLS, `documind_system` policies | M2 | |
+| V6 | chat session/message | M3 | |
+| V7 | billing (pricing seeded via repeatable migration `R__model_pricing.sql`), quotas | M3 | |
+| V8 | agent tables | M4 | |
 
 Open points for later milestones:
 - ✅ **Tenant creation (DM-006):** `TenantSessions.bind` switches the transaction's settings to the new tenant

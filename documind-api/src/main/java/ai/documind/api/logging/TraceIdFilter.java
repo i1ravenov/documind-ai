@@ -1,5 +1,6 @@
 package ai.documind.api.logging;
 
+import ai.documind.common.request.RequestOrigin;
 import ai.documind.core.logging.LoggingContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -17,7 +18,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Gives every request a trace ID: put into the MDC (so every log line carries it), returned in the
  * {@code X-Request-Id} response header, and included as {@code traceId} in problem responses. A
  * well-formed incoming {@code X-Request-Id} is reused so clients can correlate; anything else is
- * replaced, which also prevents log injection through the header.
+ * replaced, which also prevents log injection through the header. Also binds the {@link
+ * RequestOrigin} (client address, user agent) for audit entries.
  *
  * <p>First filter in the chain, ahead of Spring Security (order -100), so authentication errors are
  * traced too.
@@ -36,8 +38,17 @@ public class TraceIdFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
     String traceId = traceIdFor(request);
     response.setHeader(HEADER, traceId);
+    var origin = new RequestOrigin(request.getRemoteAddr(), request.getHeader("User-Agent"));
     try (var ignored = LoggingContext.put(LoggingContext.TRACE_ID, traceId)) {
-      chain.doFilter(request, response);
+      origin.call(
+          () -> {
+            chain.doFilter(request, response);
+            return null;
+          });
+    } catch (IOException | ServletException | RuntimeException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new ServletException(e);
     }
   }
 

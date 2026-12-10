@@ -1,5 +1,7 @@
 package ai.documind.tenant.application;
 
+import ai.documind.common.audit.AuditActions;
+import ai.documind.common.audit.AuditEvent;
 import ai.documind.common.error.DocumindException;
 import ai.documind.common.error.ErrorCode;
 import ai.documind.common.id.UuidV7Generator;
@@ -13,7 +15,9 @@ import ai.documind.tenant.infrastructure.MembershipRepository;
 import ai.documind.tenant.infrastructure.TenantRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +31,7 @@ public class TenantService {
   private final TenantSessions sessions;
   private final UuidV7Generator ids;
   private final Clock clock;
+  private final ApplicationEventPublisher events;
 
   TenantService(
       TenantRepository tenants,
@@ -34,7 +39,9 @@ public class TenantService {
       TenantAccess access,
       TenantSessions sessions,
       UuidV7Generator ids,
-      Clock clock) {
+      Clock clock,
+      ApplicationEventPublisher events) {
+    this.events = events;
     this.tenants = tenants;
     this.memberships = memberships;
     this.access = access;
@@ -61,6 +68,14 @@ public class TenantService {
       throw e;
     }
     memberships.save(Membership.join(tenantId, userId, TenantRole.OWNER, now));
+    events.publishEvent(
+        AuditEvent.inTenant(
+            AuditActions.TENANT_CREATED,
+            tenantId,
+            userId,
+            "TENANT",
+            tenantId,
+            Map.of("name", tenant.name(), "slug", tenant.slug())));
     return view(tenant, TenantRole.OWNER);
   }
 
@@ -76,7 +91,16 @@ public class TenantService {
     if (!access.membership().role().canManageTenantSettings()) {
       throw TenantAccess.forbidden();
     }
+    String previous = access.tenant().name();
     access.tenant().rename(name.strip());
+    events.publishEvent(
+        AuditEvent.inTenant(
+            AuditActions.TENANT_RENAMED,
+            tenantId,
+            access.userId(),
+            "TENANT",
+            tenantId,
+            Map.of("from", previous, "to", access.tenant().name())));
     return view(access.tenant(), access.membership().role());
   }
 

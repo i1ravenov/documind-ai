@@ -418,14 +418,20 @@ paths:
     parameters: [ { $ref: '#/components/parameters/TenantId' } ]
     get:
       tags: [Audit]
-      summary: Audit log (OWNER, ADMIN)
+      summary: Audit log (OWNER, ADMIN), newest first
+      description: >-
+        Actions: TENANT_CREATED, TENANT_RENAMED, MEMBER_ROLE_CHANGED, MEMBER_REMOVED, MEMBER_LEFT, INVITATION_CREATED,
+        INVITATION_ACCEPTED (more per feature). Sign-in events are global and not part of a tenant's log.
+        IP address and user agent are stored but not returned. `cursor` is the previous page's `nextCursor`.
       parameters:
-        - { name: action, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string }, description: Exact action name filter }
         - { $ref: '#/components/parameters/Cursor' }
         - { $ref: '#/components/parameters/Limit' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/AuditEvent' } }, nextCursor: { type: [string, 'null'] } } } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
 components:
   securitySchemes:

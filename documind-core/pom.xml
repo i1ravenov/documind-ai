@@ -58,6 +58,11 @@
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
+        <!-- Jackson 3 (ADR-0013): audit details as JSON. Also arrives via Spring AI; declared because used directly. -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
         <!-- In-memory cache for per-request membership lookups (DM-007). Version from the Boot BOM. -->
         <dependency>
             <groupId>com.github.ben-manes.caffeine</groupId>
