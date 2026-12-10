@@ -22,9 +22,10 @@ V1/V2 migrations (users, refresh tokens, tenant, membership, invitation, audit),
 - AC: Testcontainers test: without context ⇒ 0 rows; with tenant A ⇒ only A rows; variables not visible after commit on the same pooled connection.
 - Result: migrations V2 (roles, helpers, users, refresh tokens) and V3 (tenancy, audit, RLS); `TenantContext` (ScopedValue) + `TenantAwareJpaTransactionManager`; `TenantIsolationIT` (8 tests, incl. same-connection leak check, cross-tenant writes, append-only audit). Apps now connect as `documind_app`, Flyway as owner. ADR-0005 amended (no BYPASSRLS for `documind_system`).
 
-### DM-004 · Common: errors, logging, IDs, time — P0 · 0.5d · → DM-001
+### DM-004 · Common: errors, logging, IDs, time — P0 · 0.5d · → DM-001 · ✅ Done 2026-12-10
 `ProblemDetail` handler with error codes, UUIDv7 generator, `Clock` bean, structured JSON logging with MDC (traceId, tenantId, userId).
 - AC: API test asserts problem+json shape for 400/401/403/404/409/422/429/500; no stack traces in responses.
+- Result: `ErrorCode`/`DocumindException` (common), `ApiExceptionHandler` + `ProblemSecurityHandlers` (filter-level 401/403 rendered by the same handler), `TraceIdFilter` (`X-Request-Id`, MDC `traceId`), `LoggingContext` (MDC tenantId/userId), `UuidV7Generator` + `Clock` beans. `ProblemDetailsTest` covers 400 (field, param, malformed JSON), 401, 403 (controller + filter), 404, 405, 409, 422, 429 (Retry-After), 500 (generic body, full log with traceId). `/api/**` now requires authentication (401) instead of blanket deny.
 
 ### DM-005 · Registration & login with JWT + rotating refresh tokens — P0 · 1.5d · → DM-003, DM-004
 ES256 signing key from config/Secrets Manager, 15-min access tokens, refresh cookie with rotation + reuse detection, logout, password policy, lockout.

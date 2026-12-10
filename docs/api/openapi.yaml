@@ -8,7 +8,11 @@ info:
 
     Conventions:
     - All tenant-scoped resources live under `/api/v1/tenants/{tenantId}`. Membership is validated on every request.
-    - Errors use RFC 9457 `application/problem+json` with an `errorCode`.
+    - Errors use RFC 9457 `application/problem+json` with a stable `errorCode`, `type` = `urn:documind:problem:<error-code>`,
+      and `traceId`. Unexpected errors never expose exception text; quote the `traceId` when reporting them.
+    - Every response carries `X-Request-Id` (= `traceId`). A client-supplied `X-Request-Id` matching
+      `[A-Za-z0-9._-]{8,64}` is reused; anything else is replaced.
+    - `429` responses include `Retry-After` (seconds).
     - IDs are UUIDv7. Timestamps are RFC 3339 UTC.
     - Pagination: cursor-based (`?cursor=&limit=`, max 100) returning `nextCursor`.
     - Authentication: `Authorization: Bearer <access JWT>`.
@@ -433,7 +437,14 @@ components:
         status: { type: integer }
         detail: { type: string }
         instance: { type: string }
-        errorCode: { type: string, example: DOCUMENT_TOO_LARGE }
+        errorCode:
+          type: string
+          description: >-
+            Stable machine-readable code (ai.documind.common.error.ErrorCode). Generic codes: MALFORMED_REQUEST,
+            VALIDATION_FAILED, UNAUTHENTICATED, ACCESS_DENIED, NOT_FOUND, METHOD_NOT_ALLOWED, NOT_ACCEPTABLE, CONFLICT,
+            PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, UNPROCESSABLE, RATE_LIMITED, INTERNAL_ERROR, SERVICE_UNAVAILABLE.
+            Domain codes are added per feature.
+          example: VALIDATION_FAILED
         traceId: { type: string }
         errors: { type: array, items: { type: object, properties: { field: { type: string }, message: { type: string } } } }
     Role: { type: string, enum: [OWNER, ADMIN, MEMBER] }
