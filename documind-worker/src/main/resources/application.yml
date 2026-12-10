@@ -5,8 +5,9 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: ${DOCUMIND_DB_URL:jdbc:postgresql://localhost:5432/documind}
-    username: ${DOCUMIND_DB_USERNAME:documind}
+    url: ${DOCUMIND_DB_URL:jdbc:postgresql://localhost:15432/documind}
+    # Application role: no BYPASSRLS, never the schema owner (ADR-0005).
+    username: ${DOCUMIND_DB_USERNAME:documind_app}
     password: ${DOCUMIND_DB_PASSWORD:documind}
   jpa:
     open-in-view: false

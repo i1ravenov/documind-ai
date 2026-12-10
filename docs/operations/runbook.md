@@ -5,11 +5,24 @@ Status: **Skeleton** — procedures are filled in as features land (M2: ingestio
 ## Local development
 
 ```bash
-docker compose -f docker/compose.yaml up -d      # postgres+pgvector, moto (S3/SQS/Secrets)
-./mvnw -pl documind-api spring-boot:run -Dspring-boot.run.profiles=local
-./mvnw -pl documind-worker spring-boot:run -Dspring-boot.run.profiles=local
+docker compose up -d                                   # postgres+pgvector :15432, moto (S3/SQS/Secrets) :4566, bootstrap
+./mvnw -pl documind-api spring-boot:run -Dspring-boot.run.profiles=local      # :8080
+./mvnw -pl documind-worker spring-boot:run -Dspring-boot.run.profiles=local   # :8081
+docker compose logs aws-bootstrap                      # what the bootstrap created
+docker compose down -v                                 # reset: deletes local DB volume and emulated AWS state
 ```
-Bedrock: either real (AWS profile with Bedrock access, `DOCUMIND_AI_PROVIDER=bedrock`) or stubbed (`DOCUMIND_AI_PROVIDER=fake`, deterministic embeddings and canned answers).
+Troubleshooting:
+- `password authentication failed for user "documind_app"` → `db-bootstrap` has not run, or `DOCUMIND_DB_PASSWORD`
+  differs from the one it set: `docker compose up -d` (re-runs it), then `docker compose logs db-bootstrap`.
+- Queries return no rows although data exists → no `TenantContext` was bound for that transaction; row-level
+  security fails closed by design (ADR-0005).
+- `password authentication failed for user "documind"` → another PostgreSQL owns the host port.
+  Check with `lsof -nP -iTCP:15432 -sTCP:LISTEN` and change `DOCUMIND_DB_PORT` in `.env`.
+- `Local AWS resources not reachable` at startup → moto not running or bootstrap failed: `docker compose up -d`,
+  then `docker compose logs aws-bootstrap`.
+
+Bedrock is not emulated: real calls use your AWS profile. A deterministic fake AI provider for offline
+development is planned (`DOCUMIND_AI_PROVIDER=fake`, not implemented yet).
 
 ## Alarms and first response
 

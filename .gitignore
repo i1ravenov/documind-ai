@@ -36,3 +36,6 @@ out/
 ### OS (optional — better in a global gitignore) ###
 .DS_Store
 Thumbs.dbx
+
+### Local environment ###
+.env

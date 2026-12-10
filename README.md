@@ -4,7 +4,7 @@ Multi-tenant, AI-powered document intelligence platform: upload PDF/DOCX/TXT, in
 and ask questions answered with **verifiable citations**; compare contracts, extract obligations,
 generate reports, and track AI usage and cost per tenant.
 
-> **Status: Milestone M1 in progress.** DM-001 (project skeleton + dependency compatibility) done.
+> **Status: Milestone M1 in progress.** DM-001 (project skeleton + dependency compatibility) DM-002 (local environment) and DM-003 (DB roles, RLS tenant isolation) done.
 
 ## Build
 
@@ -22,8 +22,32 @@ to test JVMs (Testcontainers' Ryuk container needs the VM-side socket path). An 
 When running tests directly from the IDE (not via Maven), add that environment variable to the JUnit run
 configuration template.
 
-Running the apps locally needs PostgreSQL + pgvector (Docker Compose arrives in DM-002). All settings are
-environment variables with local defaults — see `documind-api/src/main/resources/application.yml`.
+## Run locally
+
+`compose.yaml` starts PostgreSQL 17 + pgvector and [moto](https://github.com/getmoto/moto) (S3, SQS,
+Secrets Manager); a one-shot `aws-bootstrap` container creates the documents bucket and the ingestion queue
+with its dead-letter queue (`docker/moto/bootstrap.sh`, idempotent).
+`db-bootstrap` gives the database roles a login: the apps connect as `documind_app` (subject to row-level
+security), and Flyway migrates as the schema owner `documind`.
+
+```bash
+docker compose up -d                       # postgres :15432, moto :4566, bootstrap runs once
+./mvnw -DskipTests install                 # build jars
+SPRING_PROFILES_ACTIVE=local java -jar documind-api/target/documind-api-0.1.0-SNAPSHOT.jar        # :8080
+SPRING_PROFILES_ACTIVE=local java -jar documind-worker/target/documind-worker-0.1.0-SNAPSHOT.jar  # :8081
+curl localhost:8080/actuator/health        # {"status":"UP",...}; OpenAPI at /v3/api-docs, UI at /swagger-ui.html
+```
+
+- With the `local` profile both apps check at startup that the bucket, queue and DLQ exist and fail with a
+  hint if `docker compose up` was not run.
+- Postgres is published on host port **15432** to avoid clashing with locally installed PostgreSQL
+  servers (5432/5433). Override any default by copying `.env.example` to `.env`; compose reads it
+  automatically, and `set -a; source .env; set +a` exports it for the apps.
+- **Amazon Bedrock is not emulated.** Nothing calls it yet; once RAG lands, real calls use your own AWS
+  credentials and cost money.
+- Reset local data: `docker compose down -v` (deletes the Postgres volume and all emulated AWS state).
+
+All settings are environment variables with defaults — see `documind-api/src/main/resources/application.yml`.
 
 ## Stack (proposed)
 

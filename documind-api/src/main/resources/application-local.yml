@@ -1,0 +1,19 @@
+# Local development against `docker compose up` (DM-002). Activate with SPRING_PROFILES_ACTIVE=local.
+spring:
+  datasource:
+    url: ${DOCUMIND_DB_URL:jdbc:postgresql://localhost:${DOCUMIND_DB_PORT:15432}/${DOCUMIND_DB_NAME:documind}}
+  cloud:
+    aws:
+      # S3/SQS/Secrets Manager go to moto. Spring AI's Bedrock client is configured separately and still
+      # talks to real Amazon Bedrock using your own AWS credentials (it is not emulated).
+      endpoint: ${DOCUMIND_AWS_ENDPOINT:http://localhost:4566}
+      credentials:
+        access-key: test
+        secret-key: test
+      s3:
+        path-style-access-enabled: true
+
+logging:
+  structured:
+    format:
+      console: ""

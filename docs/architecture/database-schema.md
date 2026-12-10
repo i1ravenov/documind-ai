@@ -1,6 +1,8 @@
 # Database Schema (initial, PostgreSQL 17 + pgvector 0.8)
 
-Status: **Proposed** — will become Flyway migrations `V1__…` to `V6__…` in DM-003/DM-010/DM-015.
+Status: **Partially implemented.** V1–V3 (extensions, roles, identity, tenancy, audit, RLS — DM-003) live in
+`documind-core/src/main/resources/db/migration` and are the source of truth for those tables; the rest of the DDL
+below is still a proposal and becomes V4+ (see §5).
 
 ## 1. Conventions
 
@@ -15,9 +17,14 @@ Status: **Proposed** — will become Flyway migrations `V1__…` to `V6__…` in
 
 | Role | Used by | Privileges |
 |---|---|---|
-| `documind_owner` | Flyway (migration task / startup in dev) | Owns schema objects. |
+| owner (`documind` locally) | Flyway (migration task / API startup in dev) | Owns schema objects. Locally the compose superuser; in AWS the RDS master user or a dedicated owner login. |
 | `documind_app` | API + worker request-scoped work | DML on business tables; **NOBYPASSRLS**; `audit_event`: INSERT/SELECT only. |
-| `documind_system` | Outbox relay, reconciliation sweeper, purge | **BYPASSRLS**, limited to `outbox_message`, `ingestion_job`, `document` (status columns), `document_chunk` (DELETE). Separate Hikari pool (max 2). |
+| `documind_system` | Outbox relay, reconciliation sweeper, purge | **No BYPASSRLS** (amended, see ADR-0005): explicit `TO documind_system` policies and grants on `outbox_message`, `ingestion_job`, `document` (status columns), `document_chunk` (DELETE), added with those tables. Separate Hikari pool (max 2). |
+
+Migration V2 creates `documind_app` and `documind_system` as `NOLOGIN` group roles (or keeps them if the
+environment pre-created them) and grants privileges. Login and passwords are an environment concern:
+locally the compose service `db-bootstrap` runs `docker/postgres/roles.sql`; tests use
+`db/test-roles.sql`; in AWS the migration task sets them from Secrets Manager (DM-04x).
 
 RLS session variables are set per transaction with `SET LOCAL` (`set_config(..., true)`) so they
 cannot leak across pooled connections.
@@ -340,11 +347,23 @@ BEGIN
   END LOOP;
 END $$;
 
--- membership: visible for the current tenant OR the current user's own rows (to list "my tenants")
+-- tenant: readable as the current tenant or when the current user is a member; created only as yourself
+ALTER TABLE tenant ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tenant FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_read ON tenant FOR SELECT
+  USING (id = app_current_tenant() OR EXISTS (SELECT 1 FROM tenant_membership m
+         WHERE m.tenant_id = tenant.id AND m.user_id = app_current_user()));
+CREATE POLICY tenant_create ON tenant FOR INSERT WITH CHECK (created_by = app_current_user());
+CREATE POLICY tenant_update ON tenant FOR UPDATE
+  USING (id = app_current_tenant()) WITH CHECK (id = app_current_tenant());
+
+-- membership: current tenant's rows (read/write) + the current user's own rows (read-only, "my tenants").
+-- Writes are limited to the current tenant so a user cannot add themselves to another tenant.
 ALTER TABLE tenant_membership ENABLE ROW LEVEL SECURITY;
 ALTER TABLE tenant_membership FORCE ROW LEVEL SECURITY;
-CREATE POLICY membership_access ON tenant_membership
-  USING (tenant_id = app_current_tenant() OR user_id = app_current_user());
+CREATE POLICY membership_tenant ON tenant_membership
+  USING (tenant_id = app_current_tenant()) WITH CHECK (tenant_id = app_current_tenant());
+CREATE POLICY membership_self_read ON tenant_membership FOR SELECT USING (user_id = app_current_user());
 
 -- audit: readable per tenant; inserts allowed for own tenant or global (null) events
 ALTER TABLE audit_event ENABLE ROW LEVEL SECURITY;
@@ -363,11 +382,19 @@ CREATE POLICY audit_write ON audit_event FOR INSERT WITH CHECK (tenant_id IS NUL
 
 ## 5. Migration plan
 
-| Migration | Contents | Milestone |
-|---|---|---|
-| V1 | extensions, helper functions, roles grants, users, refresh tokens | M1 |
-| V2 | tenant, membership, invitation, audit, RLS for these | M1 |
-| V3 | document, grant, ingestion_job, outbox, chunk + indexes, RLS | M2 |
-| V4 | chat session/message | M3 |
-| V5 | billing (pricing seeded via repeatable migration `R__model_pricing.sql`), quotas | M3 |
-| V6 | agent tables | M4 |
+| Migration | Contents | Milestone | Status |
+|---|---|---|---|
+| V1 | extensions (`vector`, `citext`) | M1 | ✅ DM-001 |
+| V2 | roles, grants, RLS helper functions, users, refresh tokens | M1 | ✅ DM-003 |
+| V3 | tenant, membership, invitation, audit, RLS for these | M1 | ✅ DM-003 |
+| V4 | document, grant, ingestion_job, outbox, chunk + indexes, RLS, `documind_system` policies | M2 | |
+| V5 | chat session/message | M3 | |
+| V6 | billing (pricing seeded via repeatable migration `R__model_pricing.sql`), quotas | M3 | |
+| V7 | agent tables | M4 | |
+
+Open points for later milestones:
+- **Tenant creation (DM-006)** inserts the tenant as the creating user, then must switch the transaction's
+  `app.tenant_id` to the new tenant before inserting the OWNER membership (needs a context-switch helper).
+- **Invitation acceptance (DM-006):** the invitee is not a member yet, so the lookup must run with the
+  invitation's tenant as context (tenant id carried in the invitation link, token hash verified).
+- Tests prove isolation for these tables in `TenantIsolationIT`; every new tenant-scoped table must be added there.

@@ -10,8 +10,9 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: ${DOCUMIND_DB_URL:jdbc:postgresql://localhost:5432/documind}
-    username: ${DOCUMIND_DB_USERNAME:documind}
+    url: ${DOCUMIND_DB_URL:jdbc:postgresql://localhost:15432/documind}
+    # Application role: no BYPASSRLS, never the schema owner (ADR-0005).
+    username: ${DOCUMIND_DB_USERNAME:documind_app}
     password: ${DOCUMIND_DB_PASSWORD:documind}
   jpa:
     open-in-view: false
@@ -20,6 +21,9 @@ spring:
   flyway:
     # Locally the API migrates on startup; in AWS a one-off migration task runs with owner credentials.
     enabled: ${DOCUMIND_FLYWAY_ENABLED:true}
+    # Migrations run as the schema owner, not as the application role.
+    user: ${DOCUMIND_DB_OWNER_USERNAME:documind}
+    password: ${DOCUMIND_DB_OWNER_PASSWORD:documind}
   servlet:
     multipart:
       max-file-size: 20MB

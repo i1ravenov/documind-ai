@@ -12,13 +12,15 @@ Multi-module Maven (`documind-common`, `-core`, `-api`, `-worker`, `-eval`), Mav
 - AC: Every planned dependency (Tika, Resilience4j, Bucket4j, Flyway PG, Testcontainers 2, springdoc) resolved and exercised by a smoke test; incompatibilities recorded in `tech-stack-compatibility.md`.
 - AC: Versions pinned; dependency-update tooling (Dependabot) configured.
 
-### DM-002 · Local environment (Docker Compose) — P0 · 0.5d · → DM-001
-`pgvector/pgvector:pg17`, moto server (S3, SQS, Secrets Manager) with bootstrap script creating bucket/queue/DLQ; `.env.example`.
+### DM-002 · Local environment (Docker Compose) — P0 · 0.5d · → DM-001 · ✅ Done 2026-12-08
+`pgvector/pgvector:1.0.0-pg17` on host port 15432, moto 5.2.6 server (S3, SQS, Secrets Manager) with bootstrap script creating bucket/queue/DLQ; `.env.example`.
 - AC: `docker compose up` + both apps run locally; README quick-start verified.
+- Result: both apps start with the `local` profile (health UP, Flyway V1 applied, `LocalAwsResourcesVerifier` confirms bucket/queue/DLQ). Follow-up for DM-040: confirm the RDS pgvector version matches local 1.0.0.
 
-### DM-003 · Flyway baseline, DB roles, RLS plumbing — P0 · 1d · → DM-002
+### DM-003 · Flyway baseline, DB roles, RLS plumbing — P0 · 1d · → DM-002 · ✅ Done 2026-12-10
 V1/V2 migrations (users, refresh tokens, tenant, membership, invitation, audit), roles `documind_owner/app/system`, `TenantTransactionInterceptor` setting `SET LOCAL app.tenant_id/app.user_id`.
 - AC: Testcontainers test: without context ⇒ 0 rows; with tenant A ⇒ only A rows; variables not visible after commit on the same pooled connection.
+- Result: migrations V2 (roles, helpers, users, refresh tokens) and V3 (tenancy, audit, RLS); `TenantContext` (ScopedValue) + `TenantAwareJpaTransactionManager`; `TenantIsolationIT` (8 tests, incl. same-connection leak check, cross-tenant writes, append-only audit). Apps now connect as `documind_app`, Flyway as owner. ADR-0005 amended (no BYPASSRLS for `documind_system`).
 
 ### DM-004 · Common: errors, logging, IDs, time — P0 · 0.5d · → DM-001
 `ProblemDetail` handler with error codes, UUIDv7 generator, `Clock` bean, structured JSON logging with MDC (traceId, tenantId, userId).
