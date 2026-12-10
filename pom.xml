@@ -129,7 +129,7 @@
                 <!-- springdoc 3.1.1 (2.2.38) vs Spring AI tool schema generation (2.2.55) -->
                 <groupId>io.swagger.core.v3</groupId>
                 <artifactId>swagger-annotations-jakarta</artifactId>
-                <version>2.2.55</version>
+                <version>2.2.56</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
