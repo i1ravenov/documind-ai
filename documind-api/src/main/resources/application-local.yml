@@ -17,3 +17,9 @@ logging:
   structured:
     format:
       console: ""
+
+documind:
+  auth:
+    jwt:
+      # Throw-away key when DOCUMIND_JWT_SIGNING_KEY is not set: tokens die with the process.
+      allow-ephemeral-key: true

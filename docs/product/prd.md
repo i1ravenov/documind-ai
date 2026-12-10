@@ -127,6 +127,11 @@ AI engineering and AWS cloud engineering. Secondary goal: keep the always-on dem
 | View usage & cost | ✅ | ✅ | own usage |
 | View audit log | ✅ | ✅ | ❌ |
 
+Interpretation (DM-006): "ADMIN — MEMBER only" means an ADMIN may invite people as MEMBER, remove MEMBERs, and
+cannot grant ADMIN/OWNER or act on ADMINs/OWNERs; those need an OWNER (no privilege escalation). Ownership is granted
+only by an OWNER's role change, never by invitation. Anyone may leave a tenant. A tenant always keeps ≥ 1 OWNER.
+Non-members get 404 for every tenant URL, so tenant IDs cannot be probed.
+
 ## 7. Success metrics (portfolio)
 
 - Evaluation: Recall@8 ≥ 0.85, citation correctness ≥ 0.90, faithfulness ≥ 0.85 on the published dataset (targets, not claims — actual numbers reported only after runs).

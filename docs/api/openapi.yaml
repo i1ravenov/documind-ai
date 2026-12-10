@@ -46,8 +46,8 @@ paths:
             schema: { $ref: '#/components/schemas/RegisterRequest' }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/UserResponse' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /api/v1/auth/login:
@@ -62,7 +62,10 @@ paths:
             schema: { $ref: '#/components/schemas/LoginRequest' }
       responses:
         '200':
-          description: Tokens issued. The refresh token is also set as an HttpOnly, Secure, SameSite=Strict cookie scoped to /api/v1/auth.
+          description: >-
+            Tokens issued. The refresh token is set only as the cookie `documind_refresh`
+            (HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth, 7 days); it is never in the body.
+            Wrong password, unknown account and locked account all return the same 401.
           content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -72,6 +75,9 @@ paths:
       tags: [Auth]
       security: []
       summary: Rotate refresh token (cookie) and issue a new access token
+      description: >-
+        Each refresh token works once. Presenting an already-rotated token revokes the whole session
+        (all tokens from the same login) and returns 401.
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -79,7 +85,8 @@ paths:
   /api/v1/auth/logout:
     post:
       tags: [Auth]
-      summary: Revoke the current refresh token family
+      security: []
+      summary: Revoke the current refresh token family (from the cookie) and clear the cookie; always 204
       responses:
         '204': { description: Logged out }
 
@@ -99,8 +106,8 @@ paths:
         content: { application/json: { schema: { $ref: '#/components/schemas/CreateTenantRequest' } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/TenantResponse' } } } }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/ValidationError' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { description: Slug already taken (slugs are unique across all tenants), content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 
   /api/v1/tenants/{tenantId}:
     parameters: [ { $ref: '#/components/parameters/TenantId' } ]
@@ -143,21 +150,34 @@ paths:
         '409': { description: Would leave tenant without an OWNER, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     delete:
       tags: [Members]
-      summary: Remove member
+      summary: Remove member (OWNER any; ADMIN only MEMBERs; anyone may remove themselves = leave)
       responses:
         '204': { description: Removed }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Would leave tenant without an OWNER, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 
   /api/v1/tenants/{tenantId}/invitations:
     parameters: [ { $ref: '#/components/parameters/TenantId' } ]
     post:
       tags: [Members]
-      summary: Invite a user by email (OWNER, ADMIN)
+      summary: Invite a user by email (OWNER may invite ADMIN or MEMBER; ADMIN only MEMBER)
+      description: >-
+        Until email delivery exists (PRD Q1) the response contains `acceptToken` once; the inviter passes it on.
+        It is never returned again or logged. Valid for 7 days.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/InvitationRequest' } } }
       responses:
-        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationResponse' } } } }
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/InvitationResponse'
+                  - { type: object, properties: { acceptToken: { type: string, description: '<tenantId>.<secret>' } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Already a member, or an invitation for this email is pending, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     get:
       tags: [Members]
       summary: List pending invitations
@@ -170,8 +190,10 @@ paths:
       summary: Accept an invitation (authenticated user whose email matches)
       parameters: [ { name: token, in: path, required: true, schema: { type: string } } ]
       responses:
-        '200': { description: Joined, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResponse' } } } }
-        '410': { description: Expired or revoked }
+        '200': { description: Joined (idempotent), content: { application/json: { schema: { $ref: '#/components/schemas/MemberResponse' } } } }
+        '403': { description: Signed-in user's email differs from the invitation's, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { description: Expired or revoked (errorCode GONE), content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
 
   /api/v1/tenants/{tenantId}/documents:
     parameters: [ { $ref: '#/components/parameters/TenantId' } ]
@@ -442,7 +464,7 @@ components:
           description: >-
             Stable machine-readable code (ai.documind.common.error.ErrorCode). Generic codes: MALFORMED_REQUEST,
             VALIDATION_FAILED, UNAUTHENTICATED, ACCESS_DENIED, NOT_FOUND, METHOD_NOT_ALLOWED, NOT_ACCEPTABLE, CONFLICT,
-            PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, UNPROCESSABLE, RATE_LIMITED, INTERNAL_ERROR, SERVICE_UNAVAILABLE.
+            GONE, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, UNPROCESSABLE, RATE_LIMITED, INTERNAL_ERROR, SERVICE_UNAVAILABLE.
             Domain codes are added per feature.
           example: VALIDATION_FAILED
         traceId: { type: string }
@@ -455,7 +477,7 @@ components:
       required: [email, password, displayName]
       properties:
         email: { type: string, format: email, maxLength: 254 }
-        password: { type: string, minLength: 12, maxLength: 128, writeOnly: true }
+        password: { type: string, minLength: 12, maxLength: 72, writeOnly: true, description: '12+ characters, at most 72 bytes in UTF-8 (bcrypt limit); must not equal the email' }
         displayName: { type: string, maxLength: 80 }
     LoginRequest:
       type: object

@@ -2,7 +2,9 @@ package ai.documind.api.error;
 
 import ai.documind.common.error.DocumindException;
 import ai.documind.common.error.ErrorCode;
+import ai.documind.common.error.FieldViolation;
 import ai.documind.common.error.RateLimitedException;
+import ai.documind.common.error.ValidationException;
 import ai.documind.core.logging.LoggingContext;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
@@ -46,16 +48,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
   private static final String ERROR_CODE = "errorCode";
 
-  /** One invalid field or parameter in a {@code VALIDATION_FAILED} problem. */
-  public record FieldViolation(String field, String message) {}
-
   @ExceptionHandler(DocumindException.class)
   ResponseEntity<Object> handleDocumind(DocumindException ex, WebRequest request) {
     var headers = new HttpHeaders();
     if (ex instanceof RateLimitedException rateLimited) {
       headers.set(HttpHeaders.RETRY_AFTER, Long.toString(rateLimited.retryAfterSeconds()));
     }
-    return problem(ex, ex.errorCode(), ex.getMessage(), null, headers, request);
+    List<FieldViolation> errors =
+        ex instanceof ValidationException invalid ? invalid.violations() : null;
+    return problem(ex, ex.errorCode(), ex.getMessage(), errors, headers, request);
   }
 
   @ExceptionHandler(AuthenticationException.class)

@@ -24,6 +24,17 @@ Troubleshooting:
 Bedrock is not emulated: real calls use your AWS profile. A deterministic fake AI provider for offline
 development is planned (`DOCUMIND_AI_PROVIDER=fake`, not implemented yet).
 
+## JWT signing key
+
+- Generate an EC P-256 pair:
+  `openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out private.pem` and
+  `openssl ec -in private.pem -pubout -out public.pem`; store both in Secrets Manager →
+  `DOCUMIND_JWT_SIGNING_KEY`, `DOCUMIND_JWT_PUBLIC_KEY`.
+- **Rotate:** deploy the new pair and set `DOCUMIND_JWT_PREVIOUS_PUBLIC_KEYS` to the old public key; remove it after
+  15 minutes (one access-token lifetime). Refresh tokens are opaque and unaffected.
+- **Compromised key:** rotate *without* keeping the old public key: all access tokens die at once; users refresh.
+- **Unlock a user early:** `UPDATE app_user SET locked_until = NULL, failed_logins = 0 WHERE email = '…'` (owner role).
+
 ## Alarms and first response
 
 | Alarm | Meaning | First response |

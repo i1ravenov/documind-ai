@@ -13,3 +13,10 @@ logging:
   structured:
     format:
       console: ""
+documind:
+  auth:
+    jwt:
+      allow-ephemeral-key: true
+    password:
+      # bcrypt cost 4 keeps tests fast; production default is 12.
+      bcrypt-strength: 4

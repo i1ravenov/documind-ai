@@ -27,12 +27,14 @@ V1/V2 migrations (users, refresh tokens, tenant, membership, invitation, audit),
 - AC: API test asserts problem+json shape for 400/401/403/404/409/422/429/500; no stack traces in responses.
 - Result: `ErrorCode`/`DocumindException` (common), `ApiExceptionHandler` + `ProblemSecurityHandlers` (filter-level 401/403 rendered by the same handler), `TraceIdFilter` (`X-Request-Id`, MDC `traceId`), `LoggingContext` (MDC tenantId/userId), `UuidV7Generator` + `Clock` beans. `ProblemDetailsTest` covers 400 (field, param, malformed JSON), 401, 403 (controller + filter), 404, 405, 409, 422, 429 (Retry-After), 500 (generic body, full log with traceId). `/api/**` now requires authentication (401) instead of blanket deny.
 
-### DM-005 · Registration & login with JWT + rotating refresh tokens — P0 · 1.5d · → DM-003, DM-004
+### DM-005 · Registration & login with JWT + rotating refresh tokens — P0 · 1.5d · → DM-003, DM-004 · ✅ Done 2026-12-10
 ES256 signing key from config/Secrets Manager, 15-min access tokens, refresh cookie with rotation + reuse detection, logout, password policy, lockout.
 - AC: Tests for register/login/refresh/logout, expired/tampered JWT rejected, refresh reuse revokes family, lockout after N failures.
+- Result: `ai.documind.auth` (core) + `AuthController`/`MeController` (api); `AuthApiIT` (10 end-to-end tests incl. tampered/expired/wrong-audience/foreign-key/`alg:none` tokens, reuse detection, lockout, RLS-filtered `/me`), unit tests for lockout, password policy, key loading. Not in scope: audit events (DM-008), rate limiting (DM-031), expired-token cleanup job.
 
-### DM-006 · Tenants, memberships, invitations, role management — P0 · 1d · → DM-005
+### DM-006 · Tenants, memberships, invitations, role management — P0 · 1d · → DM-005 · ✅ Done 2026-12-10
 - AC: Role matrix (PRD §6) covered by parameterized API tests; last-OWNER invariant under concurrent demotions (test with two threads).
+- Result: `ai.documind.tenant` (core) + `TenantController`/`MemberController`; `TenantApiIT` (11 actions × 4 actors incl. outsider → 404, invitation flow incl. wrong email/forged tenant/expiry, last-OWNER rules, concurrent mutual demotion ×5, verified to fail without the lock). Interim membership check in services (`TenantAccess`) until DM-007's filter + cache. Invitation token returned once in the 201 response instead of logged (safer than PRD Q1 default). Not yet: revoke invitation endpoint, tenant deletion, audit events (DM-008).
 
 ### DM-007 · Tenant access filter & authorization model — P0 · 0.5d · → DM-006
 `/tenants/{tenantId}/**` → membership lookup (Caffeine 30 s, evicted on change) → `TenantContext` (ScopedValue).

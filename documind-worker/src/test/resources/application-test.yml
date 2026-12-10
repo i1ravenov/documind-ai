@@ -1,4 +1,7 @@
 spring:
+  # In real deployments the API or the migration task has already migrated the schema.
+  flyway:
+    enabled: true
   ai:
     bedrock:
       aws:

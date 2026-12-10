@@ -55,6 +55,22 @@ spring:
         static: ${AWS_REGION:eu-north-1}
 
 documind:
+  auth:
+    jwt:
+      # PEM, EC P-256 (see JwtKeys for the openssl commands). In AWS from Secrets Manager.
+      signing-key: ${DOCUMIND_JWT_SIGNING_KEY:}
+      public-key: ${DOCUMIND_JWT_PUBLIC_KEY:}
+      # Retired public keys (comma-separated PEMs) during rotation.
+      previous-public-keys: ${DOCUMIND_JWT_PREVIOUS_PUBLIC_KEYS:}
+      issuer: ${DOCUMIND_JWT_ISSUER:documind}
+      audience: documind-api
+      access-token-ttl: 15m
+    refresh:
+      ttl: 7d
+    lockout:
+      max-attempts: 5
+      base-duration: 15m
+      max-duration: 24h
   aws:
     documents-bucket: ${DOCUMIND_DOCUMENTS_BUCKET:documind-documents-local}
     ingestion-queue: ${DOCUMIND_INGESTION_QUEUE:documind-ingestion}

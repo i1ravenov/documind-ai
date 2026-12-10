@@ -393,8 +393,10 @@ CREATE POLICY audit_write ON audit_event FOR INSERT WITH CHECK (tenant_id IS NUL
 | V7 | agent tables | M4 | |
 
 Open points for later milestones:
-- **Tenant creation (DM-006)** inserts the tenant as the creating user, then must switch the transaction's
-  `app.tenant_id` to the new tenant before inserting the OWNER membership (needs a context-switch helper).
-- **Invitation acceptance (DM-006):** the invitee is not a member yet, so the lookup must run with the
-  invitation's tenant as context (tenant id carried in the invitation link, token hash verified).
+- ✅ **Tenant creation (DM-006):** `TenantSessions.bind` switches the transaction's settings to the new tenant
+  before inserting tenant and OWNER membership.
+- ✅ **Invitation acceptance (DM-006):** token = `<tenantId>.<secret>`; the tenant part selects the RLS scope, the
+  SHA-256 of the whole token must match. A forged tenant ID finds nothing.
+- ✅ **Last OWNER (DM-006):** membership changes lock the `tenant` row first (`SELECT … FOR UPDATE`), so concurrent
+  demotions are serialized; tested with two threads.
 - Tests prove isolation for these tables in `TenantIsolationIT`; every new tenant-scoped table must be added there.

@@ -4,7 +4,7 @@ Multi-tenant, AI-powered document intelligence platform: upload PDF/DOCX/TXT, in
 and ask questions answered with **verifiable citations**; compare contracts, extract obligations,
 generate reports, and track AI usage and cost per tenant.
 
-> **Status: Milestone M1 in progress.** DM-001 (project skeleton + dependency compatibility) DM-002 (local environment) and DM-003 (DB roles, RLS tenant isolation) done.
+> **Status: Milestone M1 in progress.** DM-001 (project skeleton + dependency compatibility) DM-002 (local environment) and DM-003 (DB roles, RLS tenant isolation), DM-004 (error model, tracing) and DM-005 (registration, JWT login, refresh rotation) done.
 
 ## Build
 
