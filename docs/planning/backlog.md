@@ -36,9 +36,10 @@ ES256 signing key from config/Secrets Manager, 15-min access tokens, refresh coo
 - AC: Role matrix (PRD §6) covered by parameterized API tests; last-OWNER invariant under concurrent demotions (test with two threads).
 - Result: `ai.documind.tenant` (core) + `TenantController`/`MemberController`; `TenantApiIT` (11 actions × 4 actors incl. outsider → 404, invitation flow incl. wrong email/forged tenant/expiry, last-OWNER rules, concurrent mutual demotion ×5, verified to fail without the lock). Interim membership check in services (`TenantAccess`) until DM-007's filter + cache. Invitation token returned once in the 201 response instead of logged (safer than PRD Q1 default). Not yet: revoke invitation endpoint, tenant deletion, audit events (DM-008).
 
-### DM-007 · Tenant access filter & authorization model — P0 · 0.5d · → DM-006
+### DM-007 · Tenant access filter & authorization model — P0 · 0.5d · → DM-006 · ✅ Done 2026-12-10
 `/tenants/{tenantId}/**` → membership lookup (Caffeine 30 s, evicted on change) → `TenantContext` (ScopedValue).
 - AC: Non-member ⇒ 404; removed member loses access within one request after eviction; tenantId in body ignored.
+- Result: `TenantAccessFilter` (api, inside Spring Security after authentication) + `MembershipLookup` (Caffeine, 30 s, max 10k, positive answers only, evicted after commit on role change/removal). Services keep a database membership check (`TenantAccess`) and refuse a tenant different from the one bound from the path. `TenantAccessFilterIT` (6 tests; eviction tests verified to fail without eviction). Multi-instance staleness ≤ 30 s is covered by the services' own check.
 
 ### DM-008 · Audit module — P0 · 0.5d · → DM-003
 - AC: Auth + membership events recorded with actor/IP/traceId; `documind_app` cannot UPDATE/DELETE audit rows (test).

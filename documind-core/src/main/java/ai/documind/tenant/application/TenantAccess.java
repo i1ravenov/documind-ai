@@ -18,8 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Membership check for tenant-scoped operations: binds the tenant to the current transaction (RLS)
  * and loads the caller's membership. Non-members get 404, so tenant IDs cannot be probed.
  *
- * <p>Interim until DM-007, which moves the check into a request filter with a short-lived cache;
- * services keep calling this as defense in depth.
+ * <p>The API's {@code TenantAccessFilter} already admits only members (cached, DM-007); services
+ * still call this as defense in depth: it reads the membership from the database inside the
+ * operation's own transaction, so a cached decision can never outlive a removal here.
  */
 @Component
 public class TenantAccess {
@@ -69,6 +70,17 @@ public class TenantAccess {
 
   private Access check(UUID tenantId, boolean lock) {
     UUID userId = currentUserId();
+    // The tenant comes from the URL path only (TenantAccessFilter). A different one here means a
+    // caller passed a tenant ID from elsewhere, e.g. a request body: refuse instead of following
+    // it.
+    TenantContext.current()
+        .map(TenantContext::tenantId)
+        .filter(bound -> !bound.equals(tenantId))
+        .ifPresent(
+            bound -> {
+              throw new IllegalStateException(
+                  "Tenant " + tenantId + " requested while request is bound to " + bound);
+            });
     sessions.bind(TenantContext.member(tenantId, userId));
     var tenant =
         (lock ? tenants.findForUpdateById(tenantId) : tenants.findById(tenantId))

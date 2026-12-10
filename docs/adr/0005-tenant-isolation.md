@@ -36,3 +36,12 @@ Shared schema, `tenant_id` on every tenant-scoped row, plus:
   policy would have let a user insert themselves into any tenant.
 - **Roles are `NOLOGIN` in migrations**; each environment enables login and sets passwords outside Flyway.
 
+## Amendment (2026-12-10, DM-007 implementation)
+- **Request gate:** `TenantAccessFilter` handles `/api/v1/tenants/{tenantId}/**` after authentication. Membership is
+  looked up with only the user bound (the "own memberships" RLS rule shows exactly those rows), then the request runs
+  with `TenantContext.member(tenant, user)`. Non-members and malformed IDs get 404; anonymous requests get 401.
+- **Cache:** Caffeine, 30 s TTL, positive answers only (no lock-out of new members, no cache filling by probing),
+  evicted after commit when a role changes or a member is removed.
+- **Two layers:** services still verify membership in the database inside their transaction, so a stale cache entry
+  (e.g. on another API instance) can delay a 404 by at most one filter pass, never grant data access.
+- **Path is the only tenant source:** services fail if asked about a tenant other than the bound one.

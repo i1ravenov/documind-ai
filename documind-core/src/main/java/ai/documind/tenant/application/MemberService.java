@@ -25,11 +25,17 @@ public class MemberService {
   private final MembershipRepository memberships;
   private final TenantAccess access;
   private final UserDirectory users;
+  private final MembershipLookup lookup;
 
-  MemberService(MembershipRepository memberships, TenantAccess access, UserDirectory users) {
+  MemberService(
+      MembershipRepository memberships,
+      TenantAccess access,
+      UserDirectory users,
+      MembershipLookup lookup) {
     this.memberships = memberships;
     this.access = access;
     this.users = users;
+    this.lookup = lookup;
   }
 
   @Transactional(readOnly = true)
@@ -51,6 +57,7 @@ public class MemberService {
       ensureAnotherOwner(tenantId);
     }
     target.changeRole(newRole);
+    lookup.evictAfterCommit(tenantId, userId);
     return view(target, users.findById(userId).orElse(null));
   }
 
@@ -67,6 +74,7 @@ public class MemberService {
       ensureAnotherOwner(tenantId);
     }
     memberships.delete(target);
+    lookup.evictAfterCommit(tenantId, userId);
   }
 
   private Membership target(UUID tenantId, UUID userId) {

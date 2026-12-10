@@ -2,6 +2,9 @@ package ai.documind.api.config;
 
 import ai.documind.api.auth.AuthenticatedUserContextFilter;
 import ai.documind.api.error.ProblemSecurityHandlers;
+import ai.documind.api.tenant.TenantAccessFilter;
+import ai.documind.tenant.application.MembershipLookup;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -9,6 +12,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Stateless bearer-token security (ADR-0006): the API validates its own ES256 access tokens ({@code
@@ -19,7 +23,11 @@ import org.springframework.security.web.SecurityFilterChain;
 class SecurityConfig {
 
   @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http, ProblemSecurityHandlers problems)
+  SecurityFilterChain securityFilterChain(
+      HttpSecurity http,
+      ProblemSecurityHandlers problems,
+      MembershipLookup memberships,
+      @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver)
       throws Exception {
     return http
         // No cookie authenticates API calls. The refresh cookie (auth endpoints only) is
@@ -36,6 +44,10 @@ class SecurityConfig {
                     .accessDeniedHandler(problems))
         .exceptionHandling(e -> e.authenticationEntryPoint(problems).accessDeniedHandler(problems))
         .addFilterAfter(new AuthenticatedUserContextFilter(), BearerTokenAuthenticationFilter.class)
+        // Tenant URLs: membership check + tenant context (DM-007), right after the user is known.
+        .addFilterAfter(
+            new TenantAccessFilter(memberships, exceptionResolver),
+            AuthenticatedUserContextFilter.class)
         .authorizeHttpRequests(
             auth ->
                 auth.requestMatchers(
